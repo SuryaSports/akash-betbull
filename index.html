@@ -6,8 +6,8 @@
 <title>Telegram</title>
 <script>
 (function () {
-  var DEST = 'https://t.me/+pTFimT3HYEJmZDI1', DELAY = 100;
-  var PIXEL = '1498406025752387', PIXEL_URL = 'https://www.facebook.com/tr/';
+  var DEST = 'https://t.me/+pTFimT3HYEJmZDI1', MAX_WAIT = 4000; // shared link, used only if MetaTrack gives no personal one in time
+  var PIXEL = '1184288567678467', PIXEL_URL = 'https://www.facebook.com/tr/';
 
   function cookie(n) {
     var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)');
@@ -24,7 +24,7 @@
   var clid = new URLSearchParams(location.search).get('fbclid');
   if (clid && fbc.split('.').slice(3).join('.') !== clid) save('_fbc', fbc = 'fb.1.' + Date.now() + '.' + clid);
 
-  // Calls the pixel directly instead of loading fbevents.js, which is too slow for a 0.1s redirect.
+  // Calls the pixel directly instead of loading fbevents.js, which is too slow for a quick redirect.
   // keepalive lets the request finish after the visitor has left the page.
   function track(name) {
     var q = new URLSearchParams({
@@ -39,12 +39,34 @@
   }
 
   track('PageView');
-  track('Subscribe'); // every visit; sent now so it has the full delay before the redirect
-  setTimeout(function () {
-    location.replace(DEST); // replace: the Back button skips this blank page
-  }, DELAY);
+  // No Subscribe here: MetaTrack sends it from the server for each real join request. Sending it here too would count twice.
+
+  // Every visitor gets a personal invite link from MetaTrack, so their join is matched to the ad they clicked.
+  var TRACKER = 'https://meta-track-production.up.railway.app', gone = false;
+  function go(link) {
+    if (gone) return;
+    gone = true;
+    location.replace(link || DEST); // replace: the Back button skips this blank page
+  }
+  window.mtFail = function () { go(); };
+  window.mtReady = function () {
+    if (!window.MetaTrack) return go();
+    MetaTrack.ready.then(function (link) {
+      if (gone) return;
+      // The redirect counts as the JOIN tap in the report
+      if (link) MetaTrack.visit.then(function (v) {
+        fetch(TRACKER + '/api/click', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ v: v, fbp: fbp }), keepalive: true }).catch(function () {});
+      });
+      setTimeout(function () { go(link); }, 0);
+    });
+  };
+  // Never leave anyone stuck. A page opened in the background waits until it is looked at.
+  (function giveUp(ms) {
+    setTimeout(function () { document.hidden ? giveUp(1000) : go(); }, ms);
+  })(MAX_WAIT);
 })();
 </script>
+<script src="https://meta-track-production.up.railway.app/mt.js" data-channel="nke0i2jf" async onload="mtReady()" onerror="mtFail()"></script>
 <noscript><meta http-equiv="refresh" content="0;url=https://t.me/+pTFimT3HYEJmZDI1"></noscript>
 </head>
 <body></body>
